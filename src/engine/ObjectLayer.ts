@@ -137,7 +137,14 @@ export class ObjectLayer {
       const ceiling = gy + 48;
       if (!e.moving) {
         if (gravity < 0 && e.holder.position.y < ceiling - 0.05) e.moving = true;
-        else continue;
+        else {
+          // parked on the sky, or released above it — snap, do not hang in mid-air
+          if (gravity < 0 && e.holder.position.y > ceiling) {
+            e.holder.position.y = ceiling;
+            this.settle(id, e);
+          }
+          continue;
+        }
       }
       e.vel.y -= 9.8 * gravity * dt;
       e.holder.position.addScaledVector(e.vel, dt);

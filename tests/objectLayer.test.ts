@@ -44,4 +44,14 @@ describe('object physics under rewritten laws', () => {
     expect(layer.get('t1')!.holder.position.y).toBeCloseTo(y, 5);
     expect(rests).toBe(at);
   });
+
+  it('snaps a released object above the anti-gravity ceiling instead of freezing it', () => {
+    const layer = new ObjectLayer(() => 0);
+    layer.sync([tree(60)], 't1', 0);
+    const e = layer.get('t1')!;
+    e.moving = false;
+    layer.update(1, 0.02, -1, false);
+    expect(e.holder.position.y).toBeCloseTo(48, 5);
+    expect(e.moving).toBe(false);
+  });
 });
