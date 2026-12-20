@@ -1,5 +1,6 @@
 /** Reusable visual effects: sky dome, starfields, weather, sparks, fireflies. */
 import * as THREE from 'three';
+import { softSprite } from './textures';
 
 export const NOISE_GLSL = /* glsl */ `
 float hash(vec3 p){ p = fract(p*0.3183099+.1); p*=17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -174,7 +175,7 @@ export class Sparks {
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(this.pos, 3));
     g.setAttribute('color', new THREE.BufferAttribute(this.col, 3));
-    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.18, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
+    this.points = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.22, map: softSprite(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     this.points.frustumCulled = false;
   }
   burst(at: THREE.Vector3, color: string | THREE.Color, n = 160, speed = 6) {

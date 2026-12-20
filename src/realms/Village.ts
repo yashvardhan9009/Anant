@@ -56,6 +56,8 @@ export class Village extends Realm {
   bounds = 44;
   private sky = makeSkyDome();
   private sun = new THREE.DirectionalLight('#ffb27a', 2.4);
+  /** World-space direction from the walker toward the sun. applyEnv writes this; update follows it. */
+  private sunFollowDir = new THREE.Vector3(0.3, 1, 0.2).normalize();
   private hemi = new THREE.HemisphereLight('#6a8ad0', '#2a2018', 0.5);
   private lanternLights: THREE.PointLight[] = [];
   private forgeLight = new THREE.PointLight('#ff6a1a', 30, 16, 2);
@@ -74,7 +76,7 @@ export class Village extends Realm {
 
   protected build() {
     const q = QUALITY;
-    this.look = { exposure: 1.1, bloom: [0.42, 0.55, 0.86], contrast: 1.16, saturation: 0.95, shadows: '#0a2030', highlights: '#ffcf9a', vignette: 0.6, godRays: 0.6 };
+    this.look = { exposure: 1.08, bloom: [0.2, 0.5, 1.2], contrast: 1.05, saturation: 1.0, shadows: '#0a2030', highlights: '#ffd8b0', vignette: 0.26, godRays: 0.35 };
     this.scene.fog = new THREE.FogExp2('#5a3e4a', 0.012);
     this.sky.uniforms.uClouds.value = 0.9;
     this.envSource = this.sky.mesh;
@@ -82,8 +84,9 @@ export class Village extends Realm {
     this.sun.castShadow = q.shadows;
     this.sun.shadow.mapSize.set(q.shadowMap, q.shadowMap);
     Object.assign(this.sun.shadow.camera, { left: -45, right: 45, top: 45, bottom: -45, near: 1, far: 220 });
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.04;
+    this.sun.shadow.bias = -0.00025;
+    this.sun.shadow.normalBias = 0.03;
+    this.sun.shadow.radius = 3;
     this.scene.add(this.sun, this.sun.target);
 
     // Terrain: vertex-coloured biome blend × tiled PBR detail
@@ -704,6 +707,8 @@ export class Village extends Realm {
     u.uCloudDark.value.set(presets.cloudDark);
     u.uClouds.value = e.weather === 'storm' ? 1 : e.weather === 'clear' ? 0.75 : 0.95;
     this.sun.position.set(...(presets.sunPos as [number, number, number]));
+    this.sun.target.position.set(0, 0, 0);
+    this.sunFollowDir.copy(this.sun.position).normalize();
     this.sunWorld = (u.uSunDir.value as THREE.Vector3).clone().multiplyScalar(800);
     this.look.exposure = presets.exp;
     this.look.godRays = e.timeOfDay === 'night' || e.weather === 'storm' ? 0 : e.timeOfDay === 'day' ? 0.25 : 0.6;
@@ -731,6 +736,8 @@ export class Village extends Realm {
       if (d.y < 0.06) d.y = 0.06;
       d.normalize();
       this.sun.position.copy(d.clone().multiplyScalar(120));
+      this.sun.target.position.set(0, 0, 0);
+      this.sunFollowDir.copy(d);
       this.sunWorld = d.clone().multiplyScalar(800);
       fogC.copy(this.hdr!.horizon);
       const lum = fogC.r * 0.2126 + fogC.g * 0.7152 + fogC.b * 0.0722;
@@ -740,9 +747,9 @@ export class Village extends Realm {
       this.hemi.intensity = 0.12;
       this.sun.intensity = (e.timeOfDay === 'day' ? 5 : 6) * (e.weather === 'rain' ? 0.45 : 1);
       this.sun.color.set(e.timeOfDay === 'day' ? '#fff0dc' : '#ffb070');
-      this.look.exposure = e.timeOfDay === 'day' ? 0.7 : 0.85;
-      this.look.contrast = 1.2;
-      this.look.saturation = 1.05;
+      this.look.exposure = e.timeOfDay === 'day' ? 0.82 : 0.95;
+      this.look.contrast = 1.06;
+      this.look.saturation = 1.02;
     }
     const fog = this.scene.fog as THREE.FogExp2;
     fog.color.copy(fogC);
@@ -785,6 +792,10 @@ export class Village extends Realm {
     this.forgeLight.intensity = 22 + Math.sin(t * 13) * 3 + Math.sin(t * 31) * 2;
     if (this.crown.visible) this.crown.rotation.y += ctx.dt;
     this.weather.update(ctx.dt, ctx.camera.position, this.env?.gravity ?? 1, t);
+    // Keep the sun's shadow frustum on the walker so contact shadows stay sharp.
+    this.sun.target.position.set(ctx.camera.position.x, 0, ctx.camera.position.z);
+    this.sun.position.copy(this.sun.target.position).addScaledVector(this.sunFollowDir, 120);
+    this.sun.target.updateMatrixWorld();
     if (this.env?.weather === 'storm') this.hemi.intensity = 0.25 + this.weather.lightning * 2;
 
     const tod = this.story?.timeOfDay ?? 'dusk';

@@ -8,15 +8,15 @@ import type { ObjectKind } from '../../shared/commands';
 export interface Built {
   root: THREE.Group;
   /** materials that take the object's colour */
-  tint: THREE.MeshStandardMaterial[];
+  tint: THREE.MeshPhysicalMaterial[];
   /** per-frame animation hook */
   animate?: (t: number, dt: number) => void;
   /** half-height used for ground contact */
   base: number;
 }
 
-const std = (color: string | number, opts: Partial<THREE.MeshStandardMaterialParameters> = {}) =>
-  new THREE.MeshStandardMaterial({ color, roughness: 0.8, metalness: 0.05, flatShading: true, ...opts });
+const std = (color: string | number, opts: Partial<THREE.MeshPhysicalMaterialParameters> = {}) =>
+  new THREE.MeshPhysicalMaterial({ color, roughness: 0.78, metalness: 0.02, ior: 1.45, ...opts });
 
 function rng(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
@@ -68,7 +68,7 @@ function castle(color: string): Built {
     }
   }
   root.add(mesh(new THREE.BoxGeometry(0.8, 1.1, 0.1), std('#2a1d12'), 0, 0.55, 2.22));
-  const banner = mesh(new THREE.PlaneGeometry(0.5, 0.9), new THREE.MeshStandardMaterial({ color: '#b31d3a', side: THREE.DoubleSide }), 0.3, 5.3, 0);
+  const banner = mesh(new THREE.PlaneGeometry(0.5, 0.9), new THREE.MeshPhysicalMaterial({ color: '#b31d3a', side: THREE.DoubleSide, roughness: 0.72, sheen: 0.5, sheenRoughness: 0.55 }), 0.3, 5.3, 0);
   root.add(mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.6), dark, 0, 5.1, 0), banner);
   return { root, tint: [stone], base: 0, animate: (t) => { banner.rotation.y = Math.sin(t * 2) * 0.3; } };
 }
@@ -88,7 +88,7 @@ function floatingIsland(color: string): Built {
     tr.position.set(Math.cos(a) * d, 0.5, Math.sin(a) * d);
     root.add(tr);
   }
-  const crystalMat = new THREE.MeshStandardMaterial({ color: '#7df9ff', emissive: '#3fd8ff', emissiveIntensity: 2.2, flatShading: true });
+  const crystalMat = new THREE.MeshPhysicalMaterial({ color: '#9af6ff', emissive: '#3fd8ff', emissiveIntensity: 0.35, roughness: 0.04, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.04, transparent: true, opacity: 0.55, ior: 1.54 });
   for (let i = 0; i < 5; i++) {
     const c = mesh(new THREE.OctahedronGeometry(0.25 + r() * 0.2), crystalMat, (r() - 0.5) * 2.5, -1 - r() * 2.5, (r() - 0.5) * 2.5);
     c.scale.y = 2;
@@ -119,7 +119,7 @@ function floatingIsland(color: string): Built {
 
 function sword(color: string): Built {
   const root = new THREE.Group();
-  const blade = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.2, metalness: 0.9, roughness: 0.2 });
+  const blade = new THREE.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 0.35, metalness: 1, roughness: 0.18, clearcoat: 0.6, clearcoatRoughness: 0.12, envMapIntensity: 1.8 });
   const shape = new THREE.Shape();
   shape.moveTo(-0.09, 0); shape.lineTo(0.09, 0); shape.lineTo(0.07, 2.2); shape.lineTo(0, 2.55); shape.lineTo(-0.07, 2.2); shape.closePath();
   const bg = new THREE.ExtrudeGeometry(shape, { depth: 0.03, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 1 });
@@ -136,7 +136,7 @@ function sword(color: string): Built {
 
 function crystal(color: string): Built {
   const root = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 1.6, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.88, flatShading: true });
+  const m = new THREE.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 0.4, roughness: 0.05, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, opacity: 0.62, ior: 1.55 });
   const r = rng(5);
   for (let i = 0; i < 7; i++) {
     const c = mesh(new THREE.OctahedronGeometry(i === 0 ? 0.6 : 0.2 + r() * 0.3, 0), m);
@@ -145,7 +145,7 @@ function crystal(color: string): Built {
     c.rotation.set((r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.6);
     root.add(c);
   }
-  return { root, tint: [m], base: 0, animate: (t) => { root.children.forEach((c, i) => (c.rotation.y += 0.002 * (i + 1))); m.emissiveIntensity = 1.4 + Math.sin(t * 2) * 0.4; } };
+  return { root, tint: [m], base: 0, animate: (t) => { root.children.forEach((c, i) => (c.rotation.y += 0.002 * (i + 1))); m.emissiveIntensity = 0.4 + Math.sin(t * 2) * 0.12; } };
 }
 
 export function tree(color: string, s = 1): Built {
@@ -176,7 +176,7 @@ function tower(color: string): Built {
 
 function orb(color: string): Built {
   const root = new THREE.Group();
-  const m = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 2.5, roughness: 0.2 });
+  const m = new THREE.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 1.1, roughness: 0.08, metalness: 0.05, clearcoat: 1, clearcoatRoughness: 0.06, ior: 1.4 });
   const core = mesh(new THREE.IcosahedronGeometry(0.6, 3), m, 0, 1, 0);
   root.add(core);
   const shell = mesh(new THREE.IcosahedronGeometry(0.85, 1), new THREE.MeshBasicMaterial({ color, wireframe: true, transparent: true, opacity: 0.35 }), 0, 1, 0);
@@ -211,7 +211,7 @@ function dragon(color: string): Built {
   const wingGeo = new THREE.BufferGeometry();
   wingGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 2.6, 0.4, -0.6, 2.2, 0, 0.8, 0, 0, 0, 2.2, 0, 0.8, 1.2, -0.1, 1.3], 3));
   wingGeo.computeVertexNormals();
-  const wingMat = new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide, roughness: 0.7, transparent: true, opacity: 0.92 });
+  const wingMat = new THREE.MeshPhysicalMaterial({ color, side: THREE.DoubleSide, roughness: 0.55, metalness: 0.08, sheen: 0.4, sheenRoughness: 0.6, transparent: true, opacity: 0.92 });
   const wings = [-1, 1].map((s) => {
     const w = new THREE.Mesh(wingGeo, wingMat);
     w.scale.x = s;
@@ -253,7 +253,7 @@ function lantern(color: string): Built {
   const root = new THREE.Group();
   const iron = std('#2a2a30', { metalness: 0.6 });
   root.add(mesh(new THREE.CylinderGeometry(0.06, 0.08, 2.4), iron, 0, 1.2, 0));
-  const glass = new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 3 });
+  const glass = new THREE.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 2.2, roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.85 });
   root.add(mesh(new THREE.BoxGeometry(0.35, 0.45, 0.35), glass, 0, 2.6, 0));
   root.add(mesh(new THREE.ConeGeometry(0.3, 0.25, 4), iron, 0, 2.95, 0).rotateY(Math.PI / 4));
   const l = new THREE.PointLight(color, 4, 10, 2);

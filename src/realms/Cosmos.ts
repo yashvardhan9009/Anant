@@ -20,7 +20,16 @@ const TRAIL = 700;
 const SKY_STRETCH = /* glsl */ `
   vec3 milkyWay(sampler2D tex, vec3 d, float K, float gain) {
     vec2 uv = vec2(atan(d.z, d.x) * 0.15915 + 0.5, asin(clamp(d.y, -1.0, 1.0)) * 0.31831 + 0.5);
-    vec3 c = texture2D(tex, uv).rgb;
+    vec2 px = vec2(2.5 / 8192.0, 2.5 / 4096.0);
+    vec3 c = texture2D(tex, uv).rgb * 0.20;
+    c += texture2D(tex, uv + vec2(px.x, 0.0)).rgb * 0.12;
+    c += texture2D(tex, uv - vec2(px.x, 0.0)).rgb * 0.12;
+    c += texture2D(tex, uv + vec2(0.0, px.y)).rgb * 0.12;
+    c += texture2D(tex, uv - vec2(0.0, px.y)).rgb * 0.12;
+    c += texture2D(tex, uv + px).rgb * 0.08;
+    c += texture2D(tex, uv - px).rgb * 0.08;
+    c += texture2D(tex, uv + vec2(px.x, -px.y)).rgb * 0.08;
+    c += texture2D(tex, uv + vec2(-px.x, px.y)).rgb * 0.08;
     return gain * vec3(asinh(c.r * K), asinh(c.g * K), asinh(c.b * K)) / asinh(K);
   }
 `;
@@ -63,7 +72,7 @@ export class Cosmos extends Realm {
   private stepsLastFrame = 0;
 
   protected build() {
-    this.look = { exposure: 1.0, bloom: [0.6, 0.6, 0.8], contrast: 1.12, saturation: 1.05, shadows: '#040818', highlights: '#fff0dc', vignette: 0.7, godRays: 0.3 };
+    this.look = { exposure: 1.06, bloom: [0.32, 0.58, 1.0], contrast: 1.06, saturation: 1.03, shadows: '#040818', highlights: '#fff4e6', vignette: 0.34, godRays: 0.22 };
     const su = this.sky.uniforms;
     su.uHorizon.value.set('#04050c'); su.uTop.value.set('#010104'); su.uBottom.value.set('#010104');
     su.uNebA.value.set('#3a2a7a'); su.uNebB.value.set('#103e6a'); su.uNebula.value = 0.35; su.uBand.value = 1.1; su.uStars.value = 1.3;
@@ -522,8 +531,8 @@ export class Cosmos extends Realm {
     this.bh.visible = this.bhFade > 0.01;
     this.system.visible = this.fade.solar > 0.02 && this.bhFade < 0.98;
     this.bhMat.uniforms.uFade.value = this.bhFade;
-    this.look.bloom = this.bhOn ? [0.6, 0.65, 0.85] : [0.35, 0.4, 1.4];
-    this.look.godRays = this.bhOn ? 0 : 0.3 * this.fade.solar;
+    this.look.bloom = this.bhOn ? [0.38, 0.62, 1.05] : [0.22, 0.48, 1.35];
+    this.look.godRays = this.bhOn ? 0 : 0.22 * this.fade.solar;
     this.bhMat.uniforms.uTime.value = ctx.t;
     this.bhMat.uniforms.uCam.value.copy(ctx.camera.position);
     this.bh.position.copy(ctx.camera.position);

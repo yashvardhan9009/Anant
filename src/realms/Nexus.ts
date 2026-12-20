@@ -28,8 +28,8 @@ export class Nexus extends Realm {
   arrivalPitch = 0.16;
 
   protected build() {
-    this.look = { exposure: 1.0, bloom: [0.55, 0.6, 0.82], contrast: 1.14, saturation: 1.02, shadows: '#08061a', highlights: '#eae4ff', vignette: 0.7, godRays: 0.4 };
-    this.scene.fog = new THREE.FogExp2('#07061a', 0.006);
+    this.look = { exposure: 1.08, bloom: [0.28, 0.62, 1.05], contrast: 1.06, saturation: 1.02, shadows: '#08061a', highlights: '#f2eeff', vignette: 0.32, godRays: 0.28 };
+    this.scene.fog = new THREE.FogExp2('#07061a', 0.0032);
     const u = this.sky.uniforms;
     u.uTop.value.set('#010106'); u.uHorizon.value.set('#0c0a22'); u.uBottom.value.set('#010104');
     u.uNebA.value.set('#4a2aa8'); u.uNebB.value.set('#0e6a8a'); u.uNebula.value = 0.55; u.uBand.value = 0.7; u.uStars.value = 1.2;
@@ -42,7 +42,8 @@ export class Nexus extends Realm {
     const rimL = new THREE.SpotLight('#5ad8ff', 220, 90, 0.45, 0.6, 1.6);
     rimL.position.set(-30, 30, 20);
     rimL.castShadow = QUALITY.shadows;
-    rimL.shadow.mapSize.set(1024, 1024);
+    rimL.shadow.mapSize.set(2048, 2048);
+    rimL.shadow.radius = 3;
     const warm = new THREE.SpotLight('#ffb27a', 120, 90, 0.5, 0.7, 1.6);
     warm.position.set(28, 22, -10);
     this.scene.add(key, rimL, warm);
