@@ -1,6 +1,11 @@
 import * as THREE from 'three';
+import { DISPLAY_GRADE_FN } from './renderRealism';
 
-/** Per-realm cinematic grade. Bloom runs on HDR (pre-tonemap); grading runs in display space. */
+/**
+ * Per-realm cinematic grade. Bloom runs on linear HDR, before tone mapping.
+ * Colour grade runs on the tone-mapped image in linear light. Vignette, grain,
+ * chromatic aberration and letterboxing are flat-screen only (`uComfort`).
+ */
 export interface Look {
   exposure: number;
   bloom: [strength: number, radius: number, threshold: number];
@@ -29,17 +34,28 @@ export const GradeShader = {
     uHighlights: { value: new THREE.Color('#fff2e0') },
     uVignette: { value: 0.55 },
     uBars: { value: 0 },
+    /** 1 in a headset: keep the colour grade, drop lens effects that cause discomfort. */
+    uComfort: { value: 0 },
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
   fragmentShader: /* glsl */ `
-    uniform sampler2D tDiffuse; uniform float uTime, uAmt, uFlash, uContrast, uSat, uVignette, uBars;
+    uniform sampler2D tDiffuse; uniform float uTime, uAmt, uFlash, uContrast, uSat, uVignette, uBars, uComfort;
     uniform vec3 uColor, uShadows, uHighlights; varying vec2 vUv;
+    ${DISPLAY_GRADE_FN}
     float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898,78.233)))*43758.5453); }
+    vec3 srgbToLinear(vec3 c){
+      return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+    }
+    vec3 linearToSrgb(vec3 c){
+      c = max(c, vec3(0.0));
+      return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+    }
     void main(){
       vec2 c = vUv - 0.5; float r = length(c);
-      float amt = uAmt*uAmt;
-      // subtle lens chromatic aberration at the edges, stronger while warping
-      float ca = 0.0012*r*r*4.0 + amt*0.02;
+      float comfort = clamp(uComfort, 0.0, 1.0);
+      float amt = uAmt * uAmt * (1.0 - comfort);
+      // subtle lens chromatic aberration at the edges, stronger while warping. Off in a headset.
+      float ca = (0.0012 * r * r * 4.0 + amt * 0.02) * (1.0 - comfort);
       vec3 col;
       if (amt > 0.001) {
         col = vec3(0.0);
@@ -53,18 +69,14 @@ export const GradeShader = {
       } else {
         col = vec3(texture2D(tDiffuse, 0.5 + c*(1.0+ca)).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, 0.5 + c*(1.0-ca)).b);
       }
-      // grade (display space)
-      float l = dot(col, vec3(0.2126,0.7152,0.0722));
-      col = mix(vec3(l), col, uSat);
-      col = mix(col, col*uShadows*6.0 + col, (1.0-smoothstep(0.0,0.35,l))*0.18);
-      col = mix(col, col*uHighlights, smoothstep(0.45,1.0,l)*0.35);
-      col = (col - 0.5)*uContrast + 0.5;
-      col = clamp(col, 0.0, 1.0);
-      col = mix(col, uColor*1.4 + 0.5, uFlash);
-      col *= 1.0 - smoothstep(0.35, 0.95, r)*(uVignette + amt*0.4);
-      col += (h(vUv*vec2(1920.0,1080.0) + fract(uTime)*91.0) - 0.5) * 0.022;
-      // letterbox bars during cinematic transitions
-      float bar = uBars*0.11;
+      // OutputPass wrote display-encoded sRGB. Grade in linear light, then encode again.
+      col = anantDisplayGrade(srgbToLinear(clamp(col, 0.0, 1.0)), uContrast, uSat, uShadows, uHighlights);
+      col = mix(col, uColor * 1.4 + 0.5, uFlash * (1.0 - comfort));
+      col = linearToSrgb(col);
+      float vig = uVignette * (1.0 - comfort);
+      col *= 1.0 - smoothstep(0.35, 0.95, r) * (vig + amt * 0.4);
+      col += (h(vUv * vec2(1920.0, 1080.0) + fract(uTime) * 91.0) - 0.5) * 0.012 * (1.0 - comfort);
+      float bar = uBars * 0.11 * (1.0 - comfort);
       if (vUv.y < bar || vUv.y > 1.0 - bar) col = vec3(0.0);
       gl_FragColor = vec4(col, 1.0);
     }`,

@@ -4,6 +4,7 @@ import type { WorldState, Env } from '../../shared/worldState';
 import { ObjectLayer } from './ObjectLayer';
 import { Sparks } from './fx';
 import { Look, DEFAULT_LOOK } from './look';
+import { prepareEquirect } from './renderRealism';
 
 export type AccuracyTag = 'MEASURED' | 'MODEL' | 'SIMULATION' | 'ARTISTIC' | 'FICTION' | 'HYPOTHETICAL';
 
@@ -91,6 +92,7 @@ export abstract class Realm {
     if ((!this.envSource && !this.envTexture) || !this.envDirty) return;
     this.envDirty = false;
     if (this.envTexture) {
+      prepareEquirect(this.envTexture);
       this.envRT?.dispose();
       this.envRT = pmrem.fromEquirectangular(this.envTexture);
       this.scene.environment = this.envRT.texture;
