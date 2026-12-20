@@ -157,12 +157,17 @@ describe('describeLaws', () => {
     expect(describeLaws(s).lines.some((l) => /backward/.test(l))).toBe(true);
   });
 
-  it('reports Heavy Universe G as 4× ours, not Earth-normal', () => {
+  it('reports Heavy Universe G as 4× ours, not Earth-normal or “changed” at default', () => {
     const { s } = run(createWorld('t', 'w1'), { op: 'go_to_realm', realm: 'heavy' });
     const d = describeLaws(s);
+    expect(d.headline).toBe('Laws in force');
     expect(d.lines.some((l) => /Earth-normal/.test(l))).toBe(false);
-    expect(d.lines.some((l) => /4×/.test(l))).toBe(true);
+    expect(d.lines.some((l) => /4× ours/.test(l))).toBe(true);
     expect(d.lines.some((l) => /G = 4×/.test(l))).toBe(true);
+    const { s: s2 } = run(s, { op: 'set_gravity', multiplier: 0.25 });
+    const d2 = describeLaws(s2);
+    expect(d2.headline).toMatch(/changed/);
+    expect(d2.lines.some((l) => /Earth-normal/.test(l))).toBe(false);
   });
 });
 

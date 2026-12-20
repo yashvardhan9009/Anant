@@ -30,10 +30,18 @@ describe('object physics under rewritten laws', () => {
 
   it('settles anti-gravity against a ceiling instead of integrating forever', () => {
     const layer = new ObjectLayer(() => 0);
+    let rests = 0;
+    layer.onRest = () => { rests++; };
     layer.sync([tree(1)], 't1', 0);
     for (let i = 0; i < 400; i++) layer.update(i * 0.02, 0.02, -1, false);
     const e = layer.get('t1')!;
     expect(e.holder.position.y).toBeLessThanOrEqual(48.01);
     expect(e.moving).toBe(false);
+    const at = rests;
+    const y = e.holder.position.y;
+    for (let i = 0; i < 30; i++) layer.update(8 + i * 0.05, 0.05, -1, false);
+    expect(layer.get('t1')!.moving).toBe(false);
+    expect(layer.get('t1')!.holder.position.y).toBeCloseTo(y, 5);
+    expect(rests).toBe(at);
   });
 });

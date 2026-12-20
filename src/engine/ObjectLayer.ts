@@ -133,29 +133,31 @@ export class ObjectLayer {
         }
         continue;
       }
+      const gy = this.groundY(e.holder.position.x, e.holder.position.z) - e.built.base * e.obj.scale;
+      const ceiling = gy + 48;
       if (!e.moving) {
-        if (gravity < 0) e.moving = true;
+        if (gravity < 0 && e.holder.position.y < ceiling - 0.05) e.moving = true;
         else continue;
       }
       e.vel.y -= 9.8 * gravity * dt;
       e.holder.position.addScaledVector(e.vel, dt);
-      const gy = this.groundY(e.holder.position.x, e.holder.position.z) - e.built.base * e.obj.scale;
-      const ceiling = gy + 48;
-      if (e.holder.position.y <= gy) {
-        e.holder.position.y = gy;
+      const gyNow = this.groundY(e.holder.position.x, e.holder.position.z) - e.built.base * e.obj.scale;
+      const ceilingNow = gyNow + 48;
+      if (e.holder.position.y <= gyNow) {
+        e.holder.position.y = gyNow;
         if (Math.abs(e.vel.y) > 1.5) e.vel.y = -e.vel.y * 0.35;
         else e.vel.y = 0;
         e.vel.x *= Math.pow(0.05, step);
         e.vel.z *= Math.pow(0.05, step);
-      } else if (gravity < 0 && e.holder.position.y >= ceiling) {
-        e.holder.position.y = ceiling;
+      } else if (gravity < 0 && e.holder.position.y >= ceilingNow) {
+        e.holder.position.y = ceilingNow;
         if (Math.abs(e.vel.y) > 1.5) e.vel.y = -e.vel.y * 0.35;
         else e.vel.y = 0;
         e.vel.x *= Math.pow(0.05, step);
         e.vel.z *= Math.pow(0.05, step);
       }
       if (gravity === 0) e.vel.multiplyScalar(Math.pow(0.7, step));
-      const parked = e.holder.position.y <= gy + 0.01 || gravity === 0 || (gravity < 0 && e.holder.position.y >= ceiling - 0.01);
+      const parked = e.holder.position.y <= gyNow + 0.01 || gravity === 0 || (gravity < 0 && e.holder.position.y >= ceilingNow - 0.01);
       if (e.vel.lengthSq() < 0.004 && parked) this.settle(id, e);
     }
     const sel = this.selectedId ? this.entries.get(this.selectedId) : undefined;
