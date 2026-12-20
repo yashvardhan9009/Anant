@@ -9,6 +9,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import type { RealmId } from '../../shared/commands';
 import { ARRIVAL, WorldState } from '../../shared/worldState';
@@ -69,10 +70,10 @@ export class Engine {
     this.adapt.ratio = Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio);
     this.renderer.setPixelRatio(this.adapt.ratio);
     this.renderer.setSize(host.clientWidth, host.clientHeight);
-    // ACES once, then sRGB. Materials tone-map only when drawing to the screen or a
+    // AgX once, then sRGB. Materials tone-map only when drawing to the screen or a
     // headset; the composer target stays linear so bloom and god rays see real HDR.
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMapping = THREE.AgXToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = QUALITY.shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -85,7 +86,7 @@ export class Engine {
     this.realms = { nexus: new Nexus(), atom: new Atom(), cosmos: new Cosmos(), village: new Village(), heavy: new HeavyUniverse() };
     this.realms.nexus.ensureBuilt();
 
-    // HDR composer: beauty → contact AO → god rays → bloom → ACES + sRGB → grade
+    // HDR composer: beauty → contact AO → god rays → bloom → AgX + sRGB → grade → SMAA
     const rt = new THREE.WebGLRenderTarget(host.clientWidth, host.clientHeight, { type: THREE.HalfFloatType, samples: QUALITY.msaa });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.realms.nexus.scene, this.camera);
@@ -104,6 +105,7 @@ export class Engine {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.warp);
+    if (!QUALITY.low) this.composer.addPass(new SMAAPass(host.clientWidth, host.clientHeight));
     this.applyLook(this.realms.nexus.look);
     tuneScene(this.realms.nexus.scene);
 
@@ -142,7 +144,11 @@ export class Engine {
     this.composer.setSize(w, h);
     this.css.setSize(w, h);
     const pr = this.renderer.getPixelRatio();
-    for (const p of this.portals.values()) p.resize(Math.floor(w * pr * 0.6), Math.floor(h * pr * 0.6));
+    const dw = this.renderer.domElement.width, dh = this.renderer.domElement.height;
+    for (const p of this.portals.values()) {
+      p.resize(Math.floor(w * pr * 0.6), Math.floor(h * pr * 0.6));
+      p.setScreenSize(dw, dh);
+    }
   }
 
   /** Sync all realms + portals to the authoritative state. */
@@ -160,6 +166,7 @@ export class Engine {
       let v = this.portals.get(p.id);
       if (!v) {
         v = new PortalView(p, Math.floor(this.host.clientWidth * pr * 0.6), Math.floor(this.host.clientHeight * pr * 0.6));
+        v.setScreenSize(this.renderer.domElement.width, this.renderer.domElement.height);
         this.portals.set(p.id, v);
         this.realms[p.from].ensureBuilt();
         this.realms[p.from].scene.add(v.group);
@@ -345,6 +352,7 @@ export class Engine {
       const toPortal = pv.group.position.clone().sub(this.camera.position);
       const inView = toPortal.dot(this.rig.forward) > -PORTAL_RADIUS && dist < 120;
       pv.group.visible = true;
+      pv.setScreenSize(this.renderer.domElement.width, this.renderer.domElement.height);
       if (!inView) continue;
       const dest = this.realms[pv.state.to];
       const exit = this.state.portals.find((p) => p.id === pv.state.linkedPortalId);
@@ -450,7 +458,7 @@ export class Engine {
   }
 
   /**
-   * Flat screen: HDR beauty, contact AO, god rays, bloom, ACES, then the grade.
+   * Flat screen: HDR beauty, contact AO, god rays, bloom, AgX, then the grade.
    * Headset: one image per eye. Bloom, AO and god rays are monoscopic, so the
    * renderer draws the scene directly. Tone mapping and the colour grade run
    * inside each material, which is the path WebXR already uses for both eyes.

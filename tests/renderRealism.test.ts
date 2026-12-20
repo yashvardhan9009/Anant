@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import {
+  hookGrade,
   insertDisplayGrade,
   looksLikeSoftwareRenderer,
   prepareEquirect,
@@ -28,6 +29,13 @@ describe('display grade', () => {
     expect(out).toContain('toneMapping(gl_FragColor.rgb)');
     expect(out).toContain('linearToOutputTexel(gl_FragColor)');
     expect(out).toContain('#ifdef TONE_MAPPING');
+  });
+
+  it('does not rewrite custom shader materials', () => {
+    const m = new THREE.ShaderMaterial({ fragmentShader: 'void main(){ gl_FragColor = vec4(1.0); }' });
+    const before = m.onBeforeCompile;
+    hookGrade(m);
+    expect(m.onBeforeCompile).toBe(before);
   });
 
   it('keeps lens effects out of the headset grade', () => {
@@ -61,6 +69,13 @@ describe('PBR maps', () => {
     expect(m.normalMap.colorSpace).toBe(THREE.NoColorSpace);
     expect(m.normalMap.version).toBeGreaterThan(nrmV);
     expect(m.envMapIntensity).toBe(1);
+    expect(m.dithering).toBe(true);
+  });
+
+  it('smooths faceted shading so lighting reads as a continuous surface', () => {
+    const m = new THREE.MeshStandardMaterial({ flatShading: true });
+    tuneStandardMaterial(m);
+    expect(m.flatShading).toBe(false);
   });
 
   it('gives aoMap a uv2 channel', () => {
@@ -102,5 +117,18 @@ describe('lighting', () => {
     expect(shouldUseScreenSpaceAO({ low: false, renderer: 'Google SwiftShader', webdriver: false })).toBe(false);
     expect(looksLikeSoftwareRenderer('llvmpipe')).toBe(true);
     expect(shouldUseScreenSpaceAO({ low: false, renderer: 'ANGLE (NVIDIA, Vulkan)', webdriver: true })).toBe(false);
+  });
+});
+
+describe('portals', () => {
+  it('samples the portal view in screen pixels, not in the smaller portal texture', async () => {
+    const { PortalView } = await import('../src/engine/Portal');
+    const view = new PortalView({ id: 'p', from: 'nexus', to: 'atom', position: [0, 1, 0], yaw: 0, linkedPortalId: 'q', createdAt: 0 }, 64, 32);
+    view.resize(80, 40);
+    view.setScreenSize(1600, 900);
+    expect(view.discMat.uniforms.uRes.value.x).toBe(1600);
+    expect(view.discMat.uniforms.uRes.value.y).toBe(900);
+    expect(view.rt.width).toBe(80);
+    view.dispose();
   });
 });

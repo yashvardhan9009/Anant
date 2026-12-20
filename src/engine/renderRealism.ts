@@ -80,6 +80,9 @@ type CompileHook = THREE.Material['onBeforeCompile'] & { __anantGrade?: boolean 
 
 /** Per-eye colour grade. No-op on a render target, so the flat-screen pass is not applied twice. */
 export function hookGrade(mat: THREE.Material) {
+  // Custom ShaderMaterials (skies, orbitals, volumes) write their own colour.
+  // Rewriting those programs has blown out the atom and the Milky Way.
+  if ((mat as THREE.ShaderMaterial).isShaderMaterial) return;
   const current = mat.onBeforeCompile as CompileHook;
   if (current.__anantGrade) return;
   const prev = current;
@@ -111,10 +114,22 @@ export function tuneStandardMaterial(m: THREE.MeshStandardMaterial) {
   for (const tex of [m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap, m.bumpMap]) {
     retune(tex, THREE.NoColorSpace);
   }
+  // Faceted shading is the loudest "this is a game mesh" tell. Smooth the lighting.
+  if (m.flatShading) {
+    m.flatShading = false;
+    m.needsUpdate = true;
+  }
+  m.dithering = true;
   if (m.envMapIntensity === 0) m.envMapIntensity = 1;
+  if (m.metalness >= 0.55 && m.envMapIntensity <= 1) m.envMapIntensity = 1.45;
+  const phys = m as THREE.MeshPhysicalMaterial;
+  if (phys.isMeshPhysicalMaterial) {
+    if (phys.ior === 1.5 && phys.metalness < 0.2 && phys.transmission === 0) phys.ior = 1.45;
+    if (phys.clearcoat > 0 && phys.clearcoatRoughness === 0) phys.clearcoatRoughness = 0.08;
+  }
   for (const tex of [m.map, m.normalMap, m.roughnessMap, m.aoMap, m.emissiveMap]) {
-    if (tex && tex.anisotropy < 8) {
-      tex.anisotropy = 8;
+    if (tex && tex.anisotropy < 16) {
+      tex.anisotropy = 16;
       tex.needsUpdate = true;
     }
   }
@@ -129,8 +144,10 @@ export function ensureAoUv(geom: THREE.BufferGeometry | undefined, mats: THREE.M
 export function tuneShadow(light: THREE.Light) {
   const l = light as THREE.DirectionalLight;
   if (!l.castShadow || !l.shadow) return;
-  if (l.shadow.bias === 0) l.shadow.bias = -0.00018;
-  if (l.shadow.normalBias === 0) l.shadow.normalBias = 0.025;
+  if (l.shadow.bias === 0) l.shadow.bias = -0.00012;
+  if (l.shadow.normalBias === 0) l.shadow.normalBias = 0.02;
+  if (l.shadow.radius < 2) l.shadow.radius = 3;
+  l.shadow.blurSamples = Math.max(l.shadow.blurSamples ?? 8, 16);
 }
 
 /** HDR environment maps are linear radiance with an equirectangular layout. */
@@ -170,10 +187,23 @@ export function shouldUseScreenSpaceAO(opts: { low: boolean; renderer: string; w
 /** Contact occlusion. Half resolution: the occlusion is low frequency, the beauty pass stays full res. */
 export function makeAmbientOcclusion(scene: THREE.Scene, camera: THREE.Camera) {
   const pass = new GTAOPass(scene, camera, 512, 512);
+  // Volumes, portals, and glass are not solid occluders. The stock pass hides
+  // only points and lines, so a transparent sphere writes a fake contact shadow.
+  pass.overrideVisibility = () => {
+    const cache = (pass as unknown as { _visibilityCache: Map<THREE.Object3D, boolean> })._visibilityCache;
+    pass.scene.traverse((object) => {
+      cache.set(object, object.visible);
+      if ((object as THREE.Points).isPoints || (object as THREE.Line).isLine) object.visible = false;
+      const mesh = object as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material) return;
+      const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      if (mats.some((m) => m.transparent)) object.visible = false;
+    });
+  };
   pass.output = GTAOPass.OUTPUT.Default;
-  pass.blendIntensity = 0.62;
-  pass.updateGtaoMaterial({ radius: 0.55, thickness: 0.7, distanceFallOff: 0.7, samples: 16, scale: 1.05 });
-  pass.updatePdMaterial({ samples: 16, lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6 });
+  pass.blendIntensity = 0.78;
+  pass.updateGtaoMaterial({ radius: 0.42, thickness: 0.85, distanceFallOff: 0.55, samples: 24, scale: 1.15 });
+  pass.updatePdMaterial({ samples: 16, lumaPhi: 8, depthPhi: 2, normalPhi: 3.5, radius: 8 });
   const setSize = pass.setSize.bind(pass);
   pass.setSize = (w: number, h: number) => setSize(Math.max(1, Math.floor(w / 2)), Math.max(1, Math.floor(h / 2)));
   return pass;

@@ -41,6 +41,9 @@ export class PortalView {
         void main(){
           vec2 c = vUv - 0.5; float r = length(c)*2.0;
           if (r > uOpen) discard;
+          // uRes is the main drawing buffer. The portal texture is smaller, and
+          // gl_FragCoord is in screen pixels, so dividing by the texture size
+          // walks off the image and streaks the view.
           vec2 suv = gl_FragCoord.xy / uRes;
           // ripple near the edge
           float edge = smoothstep(0.55, 1.0, r/uOpen);
@@ -65,7 +68,7 @@ export class PortalView {
           float a = vUv.x * 6.2831; float n = fbm(vec3(cos(a)*2.0, sin(a)*2.0, uTime*0.8 + vUv.y*2.0));
           float band = smoothstep(0.0, 0.5, vUv.y) * smoothstep(1.0, 0.5, vUv.y);
           float sw = 0.5 + 0.5*sin(a*3.0 - uTime*4.0 + n*6.0);
-          gl_FragColor = vec4(uColor*(1.5 + sw*3.5)*band*band*(0.5+n), band*uOpen);
+          gl_FragColor = vec4(uColor*(0.7 + sw*1.3)*band*band*(0.45+n), band*uOpen);
         }`,
     });
     this.rim = new THREE.Mesh(new THREE.RingGeometry(PORTAL_RADIUS * 0.97, PORTAL_RADIUS * 1.16, 128, 1), this.rimMat);
@@ -119,7 +122,11 @@ export class PortalView {
 
   resize(w: number, h: number) {
     this.rt.setSize(w, h);
-    this.discMat.uniforms.uRes.value.set(w, h);
+  }
+
+  /** Screen-space portal sampling uses the framebuffer the disc is drawn into. */
+  setScreenSize(w: number, h: number) {
+    this.discMat.uniforms.uRes.value.set(Math.max(1, w), Math.max(1, h));
   }
 
   update(t: number, rdt: number) {

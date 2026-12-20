@@ -18,7 +18,7 @@ export interface Look {
   godRays: number;
 }
 
-export const DEFAULT_LOOK: Look = { exposure: 1, bloom: [0.35, 0.45, 0.9], contrast: 1.08, saturation: 1.0, shadows: '#0a1020', highlights: '#fff2e0', vignette: 0.55, godRays: 0 };
+export const DEFAULT_LOOK: Look = { exposure: 1.05, bloom: [0.22, 0.55, 1.15], contrast: 1.04, saturation: 1.0, shadows: '#0c1018', highlights: '#fff6ea', vignette: 0.28, godRays: 0 };
 
 /** Film grade + warp + chromatic aberration + grain, in one pass. */
 export const GradeShader = {
@@ -55,7 +55,7 @@ export const GradeShader = {
       float comfort = clamp(uComfort, 0.0, 1.0);
       float amt = uAmt * uAmt * (1.0 - comfort);
       // subtle lens chromatic aberration at the edges, stronger while warping. Off in a headset.
-      float ca = (0.0012 * r * r * 4.0 + amt * 0.02) * (1.0 - comfort);
+      float ca = (0.00045 * r * r * 4.0 + amt * 0.02) * (1.0 - comfort);
       vec3 col;
       if (amt > 0.001) {
         col = vec3(0.0);
@@ -75,7 +75,7 @@ export const GradeShader = {
       col = linearToSrgb(col);
       float vig = uVignette * (1.0 - comfort);
       col *= 1.0 - smoothstep(0.35, 0.95, r) * (vig + amt * 0.4);
-      col += (h(vUv * vec2(1920.0, 1080.0) + fract(uTime) * 91.0) - 0.5) * 0.012 * (1.0 - comfort);
+      col += (h(vUv * vec2(1920.0, 1080.0) + fract(uTime) * 91.0) - 0.5) * 0.004 * (1.0 - comfort);
       float bar = uBars * 0.11 * (1.0 - comfort);
       if (vUv.y < bar || vUv.y > 1.0 - bar) col = vec3(0.0);
       gl_FragColor = vec4(col, 1.0);
@@ -91,15 +91,15 @@ export const GodRayShader = {
     void main(){
       vec4 base = texture2D(tDiffuse, vUv);
       if (uStrength <= 0.001) { gl_FragColor = base; return; }
-      vec2 d = (uSun - vUv) / 40.0;
+      vec2 d = (uSun - vUv) / 64.0;
       vec2 uv = vUv; float w = 1.0; vec3 acc = vec3(0.0);
-      for (int i = 0; i < 40; i++) {
+      for (int i = 0; i < 64; i++) {
         uv += d;
         vec3 s = texture2D(tDiffuse, uv).rgb;
-        float lum = dot(s, vec3(0.3,0.59,0.11));
-        acc += s * smoothstep(0.7, 2.2, lum) * w;
-        w *= 0.955;
+        float lum = dot(s, vec3(0.2126,0.7152,0.0722));
+        acc += s * smoothstep(1.05, 3.4, lum) * w;
+        w *= 0.962;
       }
-      gl_FragColor = vec4(base.rgb + acc/40.0 * uStrength * uTint * 2.5, base.a);
+      gl_FragColor = vec4(base.rgb + acc/64.0 * uStrength * uTint * 1.8, base.a);
     }`,
 };
