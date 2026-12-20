@@ -226,6 +226,26 @@ export class Engine {
     });
   }
 
+  /**
+   * The spoken/typed command has already changed world state. This is the moment
+   * the thing occupies the same space as the viewer: look at it, light it, burst.
+   */
+  becomeReal(point: THREE.Vector3, color = '#ffffff', distance = 6) {
+    this.realm.sparks.burst(point, color, 280, 9);
+    const u = this.warp.uniforms;
+    (u.uColor.value as THREE.Color).set(color);
+    u.uFlash.value = this.renderer.xr.isPresenting ? 0.12 : 0.55;
+    const t0 = performance.now();
+    const fade = () => {
+      const k = Math.min(1, (performance.now() - t0) / 700);
+      u.uFlash.value = (this.renderer.xr.isPresenting ? 0.12 : 0.55) * (1 - k);
+      if (k < 1) requestAnimationFrame(fade);
+      else u.uFlash.value = 0;
+    };
+    requestAnimationFrame(fade);
+    if (!this.transitioning && !this.rig.locked) this.rig.focusOn(point, distance);
+  }
+
   /** Cinematic transition to another realm (optionally flying through a portal). */
   async transitionTo(to: RealmId, viaPortalId?: string, color = '#b388ff') {
     if (to === this.active && !viaPortalId) return;

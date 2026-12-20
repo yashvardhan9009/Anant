@@ -63,6 +63,11 @@ describe('local fallback parser', () => {
     expect(ops('Create a storm')).toEqual([{ op: 'set_environment', weather: 'storm' }]);
     expect(ops('Make gravity weaker')).toEqual([{ op: 'set_gravity', multiplier: 0.3 }]);
     expect(ops('Freeze time')).toEqual([{ op: 'set_time', frozen: true }]);
+    expect(ops('Reverse time')).toEqual([{ op: 'set_time', scale: -1, frozen: false }]);
+    expect(ops('Make everything float')).toEqual([{ op: 'set_gravity', multiplier: 0 }]);
+    expect(ops('Anti-gravity')).toEqual([{ op: 'set_gravity', multiplier: -1 }]);
+    expect(ops('Change the laws of physics', inRealm('cosmos'))).toEqual([{ op: 'cosmos_set_mode', mode: 'sandbox' }]);
+    expect(ops('Restore the laws')).toEqual([{ op: 'set_gravity', multiplier: 1 }, { op: 'set_time', frozen: false, scale: 1 }]);
   });
   it('story', () => {
     expect(ops('let me talk to the innkeeper')).toEqual([{ op: 'go_to_realm', realm: 'village' }, { op: 'talk_to', npc: 'maera' }]);

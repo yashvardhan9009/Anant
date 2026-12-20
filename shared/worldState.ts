@@ -664,6 +664,27 @@ export function describeZoom(scale: number): string {
   return `Atom view updated (zoom ×${scale.toPrecision(2)}).`;
 }
 
+/** How this world is functioning right now — shown after you change a law. */
+export function describeLaws(s: WorldState): { lines: string[]; headline: string } {
+  const e = s.env[s.activeRealm];
+  const g = e.gravity;
+  const gravity = g === 1 ? 'Gravity 1× (Earth-normal)' : g === 0 ? 'Gravity off — nothing falls' : g < 0 ? `Gravity ${g}× — it pulls the other way` : `Gravity ${g}× Earth`;
+  const time = s.time.frozen ? 'Time is still' : s.time.scale === 1 ? 'Time 1×' : s.time.scale < 0 ? `Time ${s.time.scale}× — running backward` : `Time ${s.time.scale}×`;
+  const lines = [gravity, time];
+  if (s.activeRealm === 'cosmos' || s.activeRealm === 'heavy') {
+    lines.push(s.cosmos.mode === 'sandbox' ? 'Orbits: sandbox (you place, then circularize)' : 'Orbits: live N-body (the law computes the rest)');
+    lines.push(`G = ${e.gravity}× measured`);
+  }
+  if (s.activeRealm === 'village' || s.activeRealm === 'nexus') {
+    lines.push(`Sky ${e.timeOfDay} · weather ${e.weather}${e.fog ? ` · fog ${e.fog}` : ''}`);
+  }
+  if (s.activeRealm === 'atom') lines.push(`Orbital ${orbitalName(s.atom.n, s.atom.l, s.atom.m)} · T ${s.atom.temperature ?? 300} K`);
+  const last = s.history.at(-1);
+  if (last) lines.push(`Last change: ${last.summary.slice(0, 96)}`);
+  const odd = g !== 1 || s.time.frozen || s.time.scale !== 1 || s.cosmos.mode === 'sandbox';
+  return { headline: odd ? 'Laws in force (changed)' : 'Laws in force', lines };
+}
+
 /** Compact summary given to the AI Director so it can reason about the current world. */
 export function summarizeWorld(s: WorldState) {
   return {

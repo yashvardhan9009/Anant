@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { createWorld, execute, resolveObject, WorldState } from '../shared/worldState';
+import { createWorld, describeLaws, execute, resolveObject, WorldState } from '../shared/worldState';
 import type { Command } from '../shared/commands';
 
 const run = (s: WorldState, ...cmds: Command[]) => {
@@ -136,6 +136,25 @@ describe('scientific honesty in the reducer', () => {
     const r = execute(createWorld(), { op: 'open_portal', to: 'atom' }, { yaw: 1.2, inFront: [1, 1, -5] });
     expect(r.state.portals[0].yaw).toBe(1.2);
     expect(r.state.portals[0].position[1]).toBeGreaterThanOrEqual(2.2);
+  });
+});
+
+describe('describeLaws', () => {
+  it('reports Earth-normal gravity and 1× time, then the changed law', () => {
+    const s0 = createWorld('t', 'w1');
+    const n = describeLaws(s0);
+    expect(n.headline).toBe('Laws in force');
+    expect(n.lines.some((l) => /Earth-normal/.test(l))).toBe(true);
+    const { s } = run(s0, { op: 'set_gravity', multiplier: 0 });
+    const d = describeLaws(s);
+    expect(d.headline).toMatch(/changed/);
+    expect(d.lines.some((l) => /Gravity off/.test(l))).toBe(true);
+    expect(d.lines.some((l) => /Last change/.test(l))).toBe(true);
+  });
+
+  it('names reverse time', () => {
+    const { s } = run(createWorld('t', 'w1'), { op: 'set_time', scale: -1 });
+    expect(describeLaws(s).lines.some((l) => /backward/.test(l))).toBe(true);
   });
 });
 

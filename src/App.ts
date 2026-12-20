@@ -12,7 +12,7 @@ import { HandTracker } from './input/HandTracker';
 import { InputRouter, InputHost } from './input/InputRouter';
 import { api, Health } from './api';
 import { Command, DirectorReply, REALMS, RealmId, ObjectKind, REALM_INFO } from '../shared/commands';
-import { createWorld, execute, ExecResult, WorldState, Vec3 } from '../shared/worldState';
+import { createWorld, execute, ExecResult, WorldState, Vec3, describeLaws } from '../shared/worldState';
 import { parseIntent } from '../shared/localParser';
 import { applyDialogue, NPC_BY_ID, FACT_BY_ID } from '../shared/story';
 import { Cosmos } from './realms/Cosmos';
@@ -22,7 +22,7 @@ import { assets } from './engine/assets';
 
 const LS_KEY = 'anant.world.v1';
 /** Operations that change the world enough to deserve an undo step. */
-const UNDOABLE = new Set(['cosmos_move_body', 'cosmos_set_body', 'cosmos_add_body', 'cosmos_remove_body', 'cosmos_create_system', 'reset_system', 'set_gravity', 'spawn_object', 'delete_object', 'transform_object', 'set_object_property', 'set_environment', 'atom_set_orbital', 'atom_transition', 'cosmos_set_mode']);
+const UNDOABLE = new Set(['cosmos_move_body', 'cosmos_set_body', 'cosmos_add_body', 'cosmos_remove_body', 'cosmos_create_system', 'reset_system', 'set_gravity', 'set_time', 'spawn_object', 'delete_object', 'transform_object', 'set_object_property', 'set_environment', 'atom_set_orbital', 'atom_transition', 'cosmos_set_mode']);
 const JOURNEY: RealmId[] = ['atom', 'cosmos', 'village', 'nexus'];
 const REALM_COLOR: Record<RealmId, string> = { nexus: '#b388ff', atom: '#7df9ff', cosmos: '#ffd27d', village: '#ff9a6b', heavy: '#ff6bd5' };
 
@@ -188,6 +188,7 @@ export class App implements InputHost {
   refreshCard() {
     const r = this.engine.realm;
     this.hud.setRealm(r.info(this.state), r.id);
+    this.hud.setLaws(describeLaws(this.state));
   }
 
   // ———————————————————————————————— command execution ————————————————————————————————
@@ -262,9 +263,30 @@ export class App implements InputHost {
         this.refreshCard();
         break;
       }
-      case 'open_portal': this.audio.sfx('portal'); break;
-      case 'spawn_object': this.audio.sfx('spawn'); break;
-      case 'atom_transition': this.audio.sfx('photon'); break;
+      case 'open_portal': {
+        this.audio.sfx('portal');
+        const pid = result.data?.portal as string | undefined;
+        const p = pid ? this.state.portals.find((x) => x.id === pid) : this.state.portals.at(-1);
+        if (p) this.engine.becomeReal(new THREE.Vector3(...p.position), REALM_COLOR[p.to] ?? '#b388ff', 8);
+        break;
+      }
+      case 'spawn_object': {
+        this.audio.sfx('spawn');
+        const id = (result.data?.id as string | undefined) ?? this.state.selectedId;
+        const o = id ? this.state.objects.find((x) => x.id === id) : undefined;
+        if (o) this.engine.becomeReal(new THREE.Vector3(...o.position), o.color, Math.max(4, o.scale * 4));
+        break;
+      }
+      case 'set_environment':
+      case 'set_gravity':
+      case 'set_time':
+      case 'cosmos_set_mode': {
+        const cam = this.engine.camera.position;
+        const hue = cmd.op === 'set_gravity' ? '#ff9a6b' : cmd.op === 'set_time' ? '#7df9ff' : '#ffe2c4';
+        this.engine.becomeReal(cam.clone().addScaledVector(this.engine.rig.forward, 8), hue, 10);
+        break;
+      }
+      case 'atom_transition': this.audio.sfx('photon'); this.engine.becomeReal(new THREE.Vector3(), '#ff9a3c', 14); break;
       case 'cosmos_black_hole':
         // cinematic framing: just above the plane of the accretion disk
         if (cmd.show) this.engine.rig.setOrbit(new THREE.Vector3(0, 0, 0), new THREE.Vector3(-6, 2.4, 33));
@@ -324,6 +346,7 @@ export class App implements InputHost {
   setState(s: WorldState) {
     this.state = s;
     if (s.observer) this.hud.setObserver(s.observer.size);
+    this.hud.setLaws(describeLaws(s));
     this.engine.sync(s);
     this.scheduleSave();
   }
@@ -357,7 +380,7 @@ export class App implements InputHost {
     this.lastDirectorMs = Math.round(performance.now() - t0);
     this.hud.setBusy(false);
     const results = await this.run(reply.commands, 'director');
-    this.hud.reply(reply, results);
+    this.hud.reply(reply, results, describeLaws(this.state));
     if (this.health && reply.source === 'nemotron' && !this.health.ai.live) api.health().then((h) => this.hud.setAi((this.health = h))).catch(() => {});
   }
 

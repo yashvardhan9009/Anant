@@ -85,11 +85,11 @@ export const CommandSchemas = {
     time_of_day: z.enum(TIME_OF_DAY).optional(),
     fog: z.number().min(0).max(1).optional(),
   }),
-  set_gravity: z.object({ op: z.literal('set_gravity'), multiplier: z.number().min(0).max(10) }),
+  set_gravity: z.object({ op: z.literal('set_gravity'), multiplier: z.number().min(-5).max(50) }),
   set_time: z.object({
     op: z.literal('set_time'),
     frozen: z.boolean().optional(),
-    scale: z.number().min(0).max(100).optional(),
+    scale: z.number().min(-20).max(100).optional(),
   }),
 
   atom_set_orbital: z.object({
@@ -193,8 +193,8 @@ export const COMMAND_DOCS: Record<CommandOp, string> = {
   delete_object: 'Remove an object. {target}',
   select_object: 'Select an object for gesture manipulation. {target}',
   set_environment: `Change the current realm\'s sky/weather/time. {sky_color?, weather? (${WEATHER.join('|')}), time_of_day? (${TIME_OF_DAY.join('|')}), fog? 0..1}`,
-  set_gravity: 'Multiply gravity in the current realm (0 = weightless, 1 = normal). In cosmos this scales G. {multiplier}',
-  set_time: 'Freeze/unfreeze time or change the global time scale. {frozen?, scale?}',
+  set_gravity: 'Rewrite gravity in the current realm. 1 = normal, 0 = weightless, negative = it pulls the other way, up to 50×. In cosmos this scales G. {multiplier}',
+  set_time: 'Rewrite the flow of time. frozen true = still; scale 1 = normal, 0.1 = slow, 10 = fast, negative = time runs backward. {frozen?, scale?}',
   atom_set_orbital: 'Show hydrogen orbital (n,l,m). Constraints: 1≤n≤4, 0≤l<n, |m|≤l. 1s=(1,0,0), 2s=(2,0,0), 2p=(2,1,0), 3d=(3,2,0).',
   atom_transition: 'Animate an electron transition to (n,l,m) and emit/absorb a photon with the correct Rydberg wavelength. Same constraints as atom_set_orbital.',
   atom_set_view: 'Adjust atom view / powers-of-ten zoom. scale 1 = one atom; 0.35 ≈ a water molecule; 0.06 ≈ liquid water; 150000 ≈ the proton at true size. {scale? 0.0005..300000, scale_by?, temperature? K (liquid water motion), show_nucleus?, highlight_most_probable? (shell where the electron is most likely to be found), slice? (cut-away)}',

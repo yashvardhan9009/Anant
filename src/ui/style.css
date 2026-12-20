@@ -211,6 +211,10 @@ ul.clues li { margin-bottom: 4px; }
 .bar-in { background: rgba(10,9,20,.62); }
 
 .observer-size { font-family: var(--mono); font-size: 11px; color: var(--muted); letter-spacing: .06em; }
+.laws { margin-top: 6px; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(12px); max-width: 320px; }
+.laws.changed { border-color: rgba(125, 249, 255, 0.45); box-shadow: 0 0 18px rgba(125, 249, 255, 0.12); }
+.laws-h { font-family: var(--mono); font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.laws-l { font-family: var(--mono); font-size: 11px; line-height: 1.45; color: var(--cyan); }
 
 .astro-label { font-size: 10.5px; color: #dfe6ff; opacity: .85; letter-spacing: .06em; }
 .astro-label.here { color: var(--gold); }

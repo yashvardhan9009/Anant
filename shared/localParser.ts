@@ -338,17 +338,38 @@ export function parseIntent(input: string, world: WorldState): ParseOutput {
     // ——— time ———
     if (/(freeze|stop) time|time (stand|stop)|pause time/.test(t)) { push({ op: 'set_time', frozen: true }); continue; }
     if (/(unfreeze|resume|restart|start) time|time (flow|move|resume)/.test(t)) { push({ op: 'set_time', frozen: false }); continue; }
-    if (/(slow|speed).*(time|everything|world)|time.*(slow|fast)/.test(t)) {
-      push({ op: 'set_time', scale: /slow/.test(t) ? 0.3 : 3, frozen: false });
+    if (/(reverse|backward|backwards|rewind) time|time (run|goes|flows) (back|backward)/.test(t)) {
+      push({ op: 'set_time', scale: -1, frozen: false });
+      continue;
+    }
+    if (/(slow|speed).*(time|everything|world)|time.*(slow|fast)|make time (run |go )?(faster|slower)/.test(t)) {
+      const n = multiplierFrom(t, /slow/.test(t) ? 3 : 3);
+      push({ op: 'set_time', scale: /slow/.test(t) ? +(1 / n).toFixed(3) : n, frozen: false });
       continue;
     }
 
-    // ——— gravity ———
-    if (/gravity|weightless/.test(t) && !/universe/.test(t)) {
+    // ——— gravity / the laws themselves ———
+    if (/(sandbox|no physics|turn off physics|physics (is )?(optional|off)|i rewrite (the )?laws|change the laws of (physics|reality|nature)|bend (the )?rules of reality)/.test(t) && !/gravity|time/.test(t)) {
+      if (realm === 'cosmos' || realm === 'heavy' || /space|planet|orbit/.test(t)) {
+        ensureRealm('cosmos');
+        push({ op: 'cosmos_set_mode', mode: 'sandbox' });
+      } else {
+        push({ op: 'set_gravity', multiplier: 0 });
+      }
+      continue;
+    }
+    if (/(restore|reset) (the )?(laws|physics|gravity|newton)/.test(t)) {
+      if (realm === 'cosmos' || realm === 'heavy') push({ op: 'cosmos_set_mode', mode: 'physics' });
+      push({ op: 'set_gravity', multiplier: 1 });
+      push({ op: 'set_time', frozen: false, scale: 1 });
+      continue;
+    }
+    if (/gravity|weightless|anti-?gravity|everything floats?|things float|fall (up|upward)/.test(t) && !/universe/.test(t)) {
       let mult = 1;
-      if (/(zero|no|turn off|weightless|remove)/.test(t)) mult = 0;
+      if (/(anti-?gravity|reverse gravity|fall (up|upward)|repel)/.test(t)) mult = -1;
+      else if (/(zero|no|turn off|weightless|remove|everything floats?|things float)/.test(t)) mult = 0;
       else if (/(weaker|lower|reduce|less|decrease|moon)/.test(t)) mult = /half/.test(t) ? 0.5 : 0.3;
-      else if (/(stronger|higher|increase|more|heavier)/.test(t)) mult = Math.min(10, multiplierFrom(t, 2.5));
+      else if (/(stronger|higher|increase|more|heavier|crush)/.test(t)) mult = Math.min(50, multiplierFrom(t, 2.5));
       else if (/(normal|reset|restore)/.test(t)) mult = 1;
       else mult = multiplierFrom(t, 1);
       push({ op: 'set_gravity', multiplier: mult });
