@@ -64,6 +64,8 @@ describe('local fallback parser', () => {
     expect(ops('Make gravity weaker')).toEqual([{ op: 'set_gravity', multiplier: 0.3 }]);
     expect(ops('Freeze time')).toEqual([{ op: 'set_time', frozen: true }]);
     expect(ops('Reverse time')).toEqual([{ op: 'set_time', scale: -1, frozen: false }]);
+    expect(ops('Slow time by half')).toEqual([{ op: 'set_time', scale: 0.5, frozen: false }]);
+    expect(ops('Slow time 3 times')).toEqual([{ op: 'set_time', scale: 0.333, frozen: false }]);
     expect(ops('Make everything float')).toEqual([{ op: 'set_gravity', multiplier: 0 }]);
     expect(ops('Anti-gravity')).toEqual([{ op: 'set_gravity', multiplier: -1 }]);
     expect(ops('Change the laws of physics', inRealm('cosmos'))).toEqual([{ op: 'cosmos_set_mode', mode: 'sandbox' }]);

@@ -343,8 +343,11 @@ export function parseIntent(input: string, world: WorldState): ParseOutput {
       continue;
     }
     if (/(slow|speed).*(time|everything|world)|time.*(slow|fast)|make time (run |go )?(faster|slower)/.test(t)) {
-      const n = multiplierFrom(t, /slow/.test(t) ? 3 : 3);
-      push({ op: 'set_time', scale: /slow/.test(t) ? +(1 / n).toFixed(3) : n, frozen: false });
+      const slow = /slow/.test(t);
+      const n = multiplierFrom(t, 3);
+      // “half” is already a fraction; “3 times slower” is a divisor.
+      const scale = slow ? (n <= 1 ? n : +(1 / n).toFixed(3)) : n;
+      push({ op: 'set_time', scale, frozen: false });
       continue;
     }
 

@@ -283,7 +283,7 @@ export class App implements InputHost {
       case 'cosmos_set_mode': {
         const cam = this.engine.camera.position;
         const hue = cmd.op === 'set_gravity' ? '#ff9a6b' : cmd.op === 'set_time' ? '#7df9ff' : '#ffe2c4';
-        this.engine.becomeReal(cam.clone().addScaledVector(this.engine.rig.forward, 8), hue, 10);
+        this.engine.becomeReal(cam.clone().addScaledVector(this.engine.rig.forward, 8), hue, 10, false);
         break;
       }
       case 'atom_transition': this.audio.sfx('photon'); this.engine.becomeReal(new THREE.Vector3(), '#ff9a3c', 14); break;

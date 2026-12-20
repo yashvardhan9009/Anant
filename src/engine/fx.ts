@@ -132,7 +132,7 @@ export class Weather {
   update(dt: number, cam: THREE.Vector3, gravity: number, t: number) {
     this.lightning = Math.max(0, this.lightning - dt * 3);
     if (!this.points.visible) return;
-    const speed = (this.kind === 'snow' ? 2.2 : this.kind === 'storm' ? 30 : 22) * Math.max(0.05, gravity);
+    const speed = (this.kind === 'snow' ? 2.2 : this.kind === 'storm' ? 30 : 22) * gravity;
     const drift = this.kind === 'storm' ? 6 : this.kind === 'snow' ? 0.8 : 1;
     const h = this.box / 2;
     for (let i = 0; i < this.N; i++) {
@@ -140,6 +140,7 @@ export class Weather {
       let x = this.pos[i * 3] + Math.sin(t + i) * drift * dt;
       let z = this.pos[i * 3 + 2];
       if (y < cam.y - 10) y += 40;
+      else if (y > cam.y + 30) y -= 40;
       if (x - cam.x > h) x -= this.box; else if (x - cam.x < -h) x += this.box;
       if (z - cam.z > h) z -= this.box; else if (z - cam.z < -h) z += this.box;
       this.pos[i * 3] = x; this.pos[i * 3 + 1] = y; this.pos[i * 3 + 2] = z;

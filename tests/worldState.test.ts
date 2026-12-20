@@ -156,6 +156,14 @@ describe('describeLaws', () => {
     const { s } = run(createWorld('t', 'w1'), { op: 'set_time', scale: -1 });
     expect(describeLaws(s).lines.some((l) => /backward/.test(l))).toBe(true);
   });
+
+  it('reports Heavy Universe G as 4× ours, not Earth-normal', () => {
+    const { s } = run(createWorld('t', 'w1'), { op: 'go_to_realm', realm: 'heavy' });
+    const d = describeLaws(s);
+    expect(d.lines.some((l) => /Earth-normal/.test(l))).toBe(false);
+    expect(d.lines.some((l) => /4×/.test(l))).toBe(true);
+    expect(d.lines.some((l) => /G = 4×/.test(l))).toBe(true);
+  });
 });
 
 describe('powers-of-ten zoom', () => {

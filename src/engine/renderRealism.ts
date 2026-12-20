@@ -101,14 +101,22 @@ export function hookGrade(mat: THREE.Material) {
 
 /** Albedo is sRGB. Data maps are not. An ARM texture also carries metalness in blue. */
 export function tuneStandardMaterial(m: THREE.MeshStandardMaterial) {
-  if (m.map && m.map.colorSpace === THREE.NoColorSpace) m.map.colorSpace = THREE.SRGBColorSpace;
-  if (m.emissiveMap && m.emissiveMap.colorSpace === THREE.NoColorSpace) m.emissiveMap.colorSpace = THREE.SRGBColorSpace;
+  const retune = (tex: THREE.Texture | null, space: THREE.ColorSpace) => {
+    if (!tex || tex.colorSpace === space) return;
+    tex.colorSpace = space;
+    tex.needsUpdate = true;
+  };
+  retune(m.map, THREE.SRGBColorSpace);
+  retune(m.emissiveMap, THREE.SRGBColorSpace);
   for (const tex of [m.normalMap, m.roughnessMap, m.metalnessMap, m.aoMap, m.bumpMap]) {
-    if (tex && tex.colorSpace === THREE.SRGBColorSpace) tex.colorSpace = THREE.NoColorSpace;
+    retune(tex, THREE.NoColorSpace);
   }
   if (m.envMapIntensity === 0) m.envMapIntensity = 1;
   for (const tex of [m.map, m.normalMap, m.roughnessMap, m.aoMap, m.emissiveMap]) {
-    if (tex && tex.anisotropy < 8) tex.anisotropy = 8;
+    if (tex && tex.anisotropy < 8) {
+      tex.anisotropy = 8;
+      tex.needsUpdate = true;
+    }
   }
 }
 

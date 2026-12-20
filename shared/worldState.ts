@@ -12,6 +12,7 @@ import { describeTransition, mostProbableRadius } from './hydrogen.js';
 import { initialStory, StoryState, resolveNpc, accuse as storyAccuse } from './story.js';
 import { ASTRO, resolveAstro, viewSizeFor, formatDistance, inMilkyWay } from './astro.js';
 import { SCALE_PRESETS, ScalePreset, clampSize, routeForSize, atomZoomForSize, sizeForAtomZoom, describeSize, HUMAN } from './scale.js';
+import { UNIVERSES } from './universes.js';
 
 export type Vec3 = [number, number, number];
 
@@ -667,13 +668,13 @@ export function describeZoom(scale: number): string {
 /** How this world is functioning right now — shown after you change a law. */
 export function describeLaws(s: WorldState): { lines: string[]; headline: string } {
   const e = s.env[s.activeRealm];
-  const g = e.gravity;
-  const gravity = g === 1 ? 'Gravity 1× (Earth-normal)' : g === 0 ? 'Gravity off — nothing falls' : g < 0 ? `Gravity ${g}× — it pulls the other way` : `Gravity ${g}× Earth`;
+  const gWorld = s.activeRealm === 'heavy' ? UNIVERSES.heavy.G * e.gravity : e.gravity;
+  const gravity = gWorld === 1 ? 'Gravity 1× (Earth-normal)' : gWorld === 0 ? 'Gravity off — nothing falls' : gWorld < 0 ? `Gravity ${gWorld}× — it pulls the other way` : s.activeRealm === 'heavy' ? `Gravity ${gWorld}× ours (this universe ×${UNIVERSES.heavy.G}, then ×${e.gravity})` : `Gravity ${gWorld}× Earth`;
   const time = s.time.frozen ? 'Time is still' : s.time.scale === 1 ? 'Time 1×' : s.time.scale < 0 ? `Time ${s.time.scale}× — running backward` : `Time ${s.time.scale}×`;
   const lines = [gravity, time];
   if (s.activeRealm === 'cosmos' || s.activeRealm === 'heavy') {
     lines.push(s.cosmos.mode === 'sandbox' ? 'Orbits: sandbox (you place, then circularize)' : 'Orbits: live N-body (the law computes the rest)');
-    lines.push(`G = ${e.gravity}× measured`);
+    lines.push(`G = ${gWorld}× measured`);
   }
   if (s.activeRealm === 'village' || s.activeRealm === 'nexus') {
     lines.push(`Sky ${e.timeOfDay} · weather ${e.weather}${e.fog ? ` · fog ${e.fog}` : ''}`);
@@ -681,7 +682,7 @@ export function describeLaws(s: WorldState): { lines: string[]; headline: string
   if (s.activeRealm === 'atom') lines.push(`Orbital ${orbitalName(s.atom.n, s.atom.l, s.atom.m)} · T ${s.atom.temperature ?? 300} K`);
   const last = s.history.at(-1);
   if (last) lines.push(`Last change: ${last.summary.slice(0, 96)}`);
-  const odd = g !== 1 || s.time.frozen || s.time.scale !== 1 || s.cosmos.mode === 'sandbox';
+  const odd = gWorld !== 1 || s.time.frozen || s.time.scale !== 1 || s.cosmos.mode === 'sandbox';
   return { headline: odd ? 'Laws in force (changed)' : 'Laws in force', lines };
 }
 

@@ -53,9 +53,13 @@ describe('PBR maps', () => {
     m.map = new THREE.Texture({} as HTMLImageElement);
     m.normalMap = new THREE.Texture({} as HTMLImageElement);
     m.normalMap.colorSpace = THREE.SRGBColorSpace;
+    const mapV = m.map.version;
+    const nrmV = m.normalMap.version;
     tuneStandardMaterial(m);
     expect(m.map.colorSpace).toBe(THREE.SRGBColorSpace);
+    expect(m.map.version).toBeGreaterThan(mapV);
     expect(m.normalMap.colorSpace).toBe(THREE.NoColorSpace);
+    expect(m.normalMap.version).toBeGreaterThan(nrmV);
     expect(m.envMapIntensity).toBe(1);
   });
 

@@ -230,7 +230,7 @@ export class Engine {
    * The spoken/typed command has already changed world state. This is the moment
    * the thing occupies the same space as the viewer: look at it, light it, burst.
    */
-  becomeReal(point: THREE.Vector3, color = '#ffffff', distance = 6) {
+  becomeReal(point: THREE.Vector3, color = '#ffffff', distance = 6, look = true) {
     this.realm.sparks.burst(point, color, 280, 9);
     const u = this.warp.uniforms;
     (u.uColor.value as THREE.Color).set(color);
@@ -243,7 +243,7 @@ export class Engine {
       else u.uFlash.value = 0;
     };
     requestAnimationFrame(fade);
-    if (!this.transitioning && !this.rig.locked) this.rig.focusOn(point, distance);
+    if (look && !this.transitioning && !this.rig.locked) this.rig.focusOn(point, distance);
   }
 
   /** Cinematic transition to another realm (optionally flying through a portal). */
