@@ -90,6 +90,7 @@ export class Cosmos extends Realm {
       this.scene.add(this.skySphere);
       this.sky.mesh.visible = false;
     }
+    this.envSource = this.skySphere ?? this.sky.mesh;
     this.scene.add(new THREE.AmbientLight('#1a2030', 0.25));
 
     // Black hole: a sphere around the camera; the fragment shader integrates

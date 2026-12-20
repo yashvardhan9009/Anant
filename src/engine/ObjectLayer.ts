@@ -15,6 +15,7 @@ interface Entry {
   vel: THREE.Vector3;
   moving: boolean;
   spawnT: number;
+  spawnAge: number;
   bobPhase: number;
   colorKey: string;
 }
@@ -57,7 +58,7 @@ export class ObjectLayer {
         built.root.traverse((c) => (c.userData.objectId = o.id));
         if (o.glow) for (const m of built.tint) { m.emissive = new THREE.Color(o.color); m.emissiveIntensity = Math.max(m.emissiveIntensity, 1.2); }
         this.group.add(holder);
-        e = { obj: o, built, holder, vel: new THREE.Vector3(), moving: false, spawnT: t, bobPhase: Math.random() * 6.28, colorKey };
+        e = { obj: o, built, holder, vel: new THREE.Vector3(), moving: false, spawnT: t, spawnAge: 0, bobPhase: Math.random() * 6.28, colorKey };
         holder.position.set(...o.position);
         this.entries.set(o.id, e);
         this.onSpawnFx?.(holder.position.clone(), o.color);
@@ -112,10 +113,11 @@ export class ObjectLayer {
   }
 
   update(t: number, dt: number, gravity: number, frozen: boolean) {
+    const step = Math.abs(dt);
     for (const [id, e] of this.entries) {
-      const age = t - e.spawnT;
-      // materialise: elastic scale-in
-      const k = Math.min(1, age / 0.9);
+      e.spawnAge += step || (frozen ? 0 : 0);
+      // materialise: elastic scale-in (wall age, so reverse time cannot un-birth a mesh)
+      const k = Math.min(1, e.spawnAge / 0.9);
       const ease = k === 1 ? 1 : 1 - Math.pow(2, -10 * k) * Math.cos(k * 10);
       const s = e.obj.scale * ease;
       e.built.root.scale.setScalar(Math.max(0.001, s));
@@ -125,26 +127,45 @@ export class ObjectLayer {
       if (e.obj.floating) {
         e.built.root.position.y = Math.sin(t * 0.8 + e.bobPhase) * 0.25 * Math.min(2, e.obj.scale);
         if (e.moving) {
-          // floating objects drift and slow down (no gravity)
           e.holder.position.addScaledVector(e.vel, dt);
-          e.vel.multiplyScalar(Math.pow(0.4, dt));
+          e.vel.multiplyScalar(Math.pow(0.4, step));
           if (e.vel.lengthSq() < 0.01) this.settle(id, e);
         }
         continue;
       }
-      if (!e.moving) continue;
+      const gy = this.groundY(e.holder.position.x, e.holder.position.z) - e.built.base * e.obj.scale;
+      const ceiling = gy + 48;
+      if (!e.moving) {
+        if (gravity < 0 && e.holder.position.y < ceiling - 0.05) e.moving = true;
+        else {
+          // parked on the sky, or released above it — snap, do not hang in mid-air
+          if (gravity < 0 && e.holder.position.y > ceiling) {
+            e.holder.position.y = ceiling;
+            this.settle(id, e);
+          }
+          continue;
+        }
+      }
       e.vel.y -= 9.8 * gravity * dt;
       e.holder.position.addScaledVector(e.vel, dt);
-      const gy = this.groundY(e.holder.position.x, e.holder.position.z) - e.built.base * e.obj.scale;
-      if (e.holder.position.y <= gy) {
-        e.holder.position.y = gy;
+      const gyNow = this.groundY(e.holder.position.x, e.holder.position.z) - e.built.base * e.obj.scale;
+      const ceilingNow = gyNow + 48;
+      if (e.holder.position.y <= gyNow) {
+        e.holder.position.y = gyNow;
         if (Math.abs(e.vel.y) > 1.5) e.vel.y = -e.vel.y * 0.35;
         else e.vel.y = 0;
-        e.vel.x *= Math.pow(0.05, dt);
-        e.vel.z *= Math.pow(0.05, dt);
+        e.vel.x *= Math.pow(0.05, step);
+        e.vel.z *= Math.pow(0.05, step);
+      } else if (gravity < 0 && e.holder.position.y >= ceilingNow) {
+        e.holder.position.y = ceilingNow;
+        if (Math.abs(e.vel.y) > 1.5) e.vel.y = -e.vel.y * 0.35;
+        else e.vel.y = 0;
+        e.vel.x *= Math.pow(0.05, step);
+        e.vel.z *= Math.pow(0.05, step);
       }
-      if (gravity === 0) e.vel.multiplyScalar(Math.pow(0.7, dt));
-      if (e.vel.lengthSq() < 0.004 && (e.holder.position.y <= gy + 0.01 || gravity === 0)) this.settle(id, e);
+      if (gravity === 0) e.vel.multiplyScalar(Math.pow(0.7, step));
+      const parked = e.holder.position.y <= gyNow + 0.01 || gravity === 0 || (gravity < 0 && e.holder.position.y >= ceilingNow - 0.01);
+      if (e.vel.lengthSq() < 0.004 && parked) this.settle(id, e);
     }
     const sel = this.selectedId ? this.entries.get(this.selectedId) : undefined;
     this.ring.visible = !!sel;

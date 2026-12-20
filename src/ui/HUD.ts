@@ -38,6 +38,7 @@ export class HUD {
   card: HTMLDivElement;
   title: HTMLDivElement;
   observerEl: HTMLDivElement;
+  lawsEl: HTMLDivElement;
   badge: HTMLDivElement;
   aiPill: HTMLButtonElement;
   fpsEl: HTMLSpanElement;
@@ -73,7 +74,9 @@ export class HUD {
     this.badge = h('div', 'mode-badge mode-hub', 'THE THRESHOLD');
     this.observerEl = h('div', 'observer-size', 'You: 1.70 m');
     this.observerEl.title = 'Your apparent size (not your mass). Try “make me smaller” or “make me large enough to hold the Sun”.';
-    brand.append(this.title, this.badge, this.observerEl);
+    this.lawsEl = h('div', 'laws');
+    this.lawsEl.title = 'How this world is functioning. Say “make gravity weaker”, “reverse time”, or “change the laws of physics”.';
+    brand.append(this.title, this.badge, this.observerEl, this.lawsEl);
     const ctr = h('div', 'controls');
     this.fpsEl = h('span', 'fps');
     this.aiPill = h('button', 'pill');
@@ -188,7 +191,8 @@ export class HUD {
         <tr><td>Atom</td><td>“Show me the 1s orbital” · “Switch to 3d_xy” · “Excite the electron to 4f” · “Drop it back to the ground state”</td></tr>
         <tr><td>Cosmos</td><td>“Create a binary star” · “Make the third planet twice as massive” · “Add a planet at 3 AU” · “Show me a black hole”</td></tr>
         <tr><td>Story</td><td>“Talk to Doran” · ask about the crown, the night, moonleaf · “Accuse Seren”</td></tr>
-        <tr><td>Create</td><td>“Create a castle” · “Put the castle on the floating island” · “Make gravity weaker” · “Freeze time”</td></tr></table>
+        <tr><td>Create</td><td>“Create a castle” · “Put the castle on the floating island” · “Make gravity weaker” · “Freeze time”</td></tr>
+        <tr><td>Laws</td><td>“Make everything float” · “Reverse time” · “Change the laws of physics” · “Restore the laws” — the strip under the title shows how the world is functioning now</td></tr></table>
       </div></div>`;
     (this.help.querySelector('.close') as HTMLButtonElement).onclick = () => this.toggleHelp(false);
     this.help.addEventListener('click', (e) => e.target === this.help && this.toggleHelp(false));
@@ -235,6 +239,14 @@ export class HUD {
     this.observerEl.textContent = `You: ${formatLength(m)}`;
   }
 
+  /** Live readout of gravity, time and the other laws in force. */
+  setLaws(d: { headline: string; lines: string[] }) {
+    this.lawsEl.replaceChildren();
+    this.lawsEl.append(h('div', 'laws-h', d.headline));
+    for (const line of d.lines) this.lawsEl.append(h('div', 'laws-l', line));
+    this.lawsEl.classList.toggle('changed', d.headline.includes('changed'));
+  }
+
   setRealm(info: InfoCard, realm: string) {
     this.title.textContent = info.title;
     this.badge.textContent = info.mode;
@@ -257,7 +269,7 @@ export class HUD {
   }
 
   /** Render a Director reply with each command's *confirmed* engine result. */
-  reply(r: DirectorReply, results: { op: string; result: ExecResult }[]) {
+  reply(r: DirectorReply, results: { op: string; result: ExecResult }[], laws?: { headline: string; lines: string[] }) {
     const e = h('div', 'entry');
     const src = h('div', 'src');
     if (r.source === 'nemotron') {
@@ -294,6 +306,11 @@ export class HUD {
       }
     }
     if (!results.length && !r.unsupported.length && !r.narration && !r.issues.length) e.append(h('div', 'res warn', 'Nothing to do.'));
+    const lawOps = new Set(['set_gravity', 'set_time', 'set_environment', 'cosmos_set_mode']);
+    if (laws && results.some((x) => x.result.ok && lawOps.has(x.op))) {
+      e.append(h('div', 'laws-h', `${laws.headline} — how the world functions now`));
+      for (const line of laws.lines) e.append(h('div', 'laws-l', line));
+    }
     this.feed.append(e);
     this.trimFeed();
   }

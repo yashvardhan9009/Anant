@@ -22,6 +22,8 @@ import { Village } from '../realms/Village';
 import { HeavyUniverse } from '../realms/HeavyUniverse';
 import { QUALITY } from './quality';
 import { GradeShader, GodRayShader, Look } from './look';
+import { applyGradeUniforms, makeAmbientOcclusion, readRendererString, shouldUseScreenSpaceAO, tuneScene } from './renderRealism';
+import type { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js';
 
 export interface PickResult {
   objectId?: string;
@@ -42,6 +44,8 @@ export class Engine {
   bloom: UnrealBloomPass;
   warp: ShaderPass;
   godRays: ShaderPass;
+  /** Screen-space contact occlusion. Null on the low tier and on CPU renderers. */
+  ao: GTAOPass | null = null;
   pmrem: THREE.PMREMGenerator;
   private adapt = { low: 0, high: 0, ratio: 1 };
   css: CSS2DRenderer;
@@ -58,12 +62,16 @@ export class Engine {
   fps = { value: 0, frames: 0, acc: 0, frameMs: 0 };
   private raycaster = new THREE.Raycaster();
   private lastFocusSeq = 0;
+  private tuneAcc = 10;
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance', stencil: false });
     this.adapt.ratio = Math.min(window.devicePixelRatio || 1, QUALITY.maxPixelRatio);
     this.renderer.setPixelRatio(this.adapt.ratio);
     this.renderer.setSize(host.clientWidth, host.clientHeight);
+    // ACES once, then sRGB. Materials tone-map only when drawing to the screen or a
+    // headset; the composer target stays linear so bloom and god rays see real HDR.
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.shadowMap.enabled = QUALITY.shadows;
@@ -77,19 +85,27 @@ export class Engine {
     this.realms = { nexus: new Nexus(), atom: new Atom(), cosmos: new Cosmos(), village: new Village(), heavy: new HeavyUniverse() };
     this.realms.nexus.ensureBuilt();
 
-    // HDR, multisampled composer: render → god rays → bloom (HDR) → tone map → film grade
+    // HDR composer: beauty → contact AO → god rays → bloom → ACES + sRGB → grade
     const rt = new THREE.WebGLRenderTarget(host.clientWidth, host.clientHeight, { type: THREE.HalfFloatType, samples: QUALITY.msaa });
     this.composer = new EffectComposer(this.renderer, rt);
     this.renderPass = new RenderPass(this.realms.nexus.scene, this.camera);
     this.godRays = new ShaderPass(GodRayShader);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(host.clientWidth / 2, host.clientHeight / 2), 0.35, 0.45, 0.9);
     this.warp = new ShaderPass(GradeShader);
+    this.warp.material.toneMapped = false;
+    this.godRays.material.toneMapped = false;
     this.composer.addPass(this.renderPass);
+    const gl = this.renderer.getContext();
+    if (shouldUseScreenSpaceAO({ low: QUALITY.low, renderer: readRendererString(gl), webdriver: navigator.webdriver })) {
+      this.ao = makeAmbientOcclusion(this.realms.nexus.scene, this.camera);
+      this.composer.addPass(this.ao);
+    }
     if (QUALITY.godRays) this.composer.addPass(this.godRays);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
     this.composer.addPass(this.warp);
     this.applyLook(this.realms.nexus.look);
+    tuneScene(this.realms.nexus.scene);
 
     this.css = new CSS2DRenderer();
     this.css.setSize(host.clientWidth, host.clientHeight);
@@ -98,10 +114,12 @@ export class Engine {
 
     window.addEventListener('resize', () => this.resize());
     this.placeCameraOnArrival('nexus');
+    if (host.clientWidth > 0 && host.clientHeight > 0) this.resize();
   }
 
   applyLook(l: Look) {
     this.renderer.toneMappingExposure = l.exposure;
+    applyGradeUniforms(l);
     [this.bloom.strength, this.bloom.radius, this.bloom.threshold] = l.bloom;
     const u = this.warp.uniforms;
     u.uContrast.value = l.contrast;
@@ -109,6 +127,7 @@ export class Engine {
     (u.uShadows.value as THREE.Color).set(l.shadows);
     (u.uHighlights.value as THREE.Color).set(l.highlights);
     u.uVignette.value = l.vignette;
+    u.uComfort.value = this.renderer.xr.isPresenting ? 1 : 0;
   }
 
   get realm() {
@@ -205,6 +224,26 @@ export class Engine {
       };
       step();
     });
+  }
+
+  /**
+   * The spoken/typed command has already changed world state. This is the moment
+   * the thing occupies the same space as the viewer: look at it, light it, burst.
+   */
+  becomeReal(point: THREE.Vector3, color = '#ffffff', distance = 6, look = true) {
+    this.realm.sparks.burst(point, color, 280, 9);
+    const u = this.warp.uniforms;
+    (u.uColor.value as THREE.Color).set(color);
+    u.uFlash.value = this.renderer.xr.isPresenting ? 0.12 : 0.55;
+    const t0 = performance.now();
+    const fade = () => {
+      const k = Math.min(1, (performance.now() - t0) / 700);
+      u.uFlash.value = (this.renderer.xr.isPresenting ? 0.12 : 0.55) * (1 - k);
+      if (k < 1) requestAnimationFrame(fade);
+      else u.uFlash.value = 0;
+    };
+    requestAnimationFrame(fade);
+    if (look && !this.transitioning && !this.rig.locked) this.rig.focusOn(point, distance);
   }
 
   /** Cinematic transition to another realm (optionally flying through a portal). */
@@ -371,8 +410,19 @@ export class Engine {
     this.warp.uniforms.uTime.value = this.t;
     this.realm.buildEnvironment(this.pmrem);
     if (!this.transitioning) this.applyLook(this.realm.look);
+    this.renderPass.scene = this.realm.scene;
+    if (this.ao) {
+      this.ao.scene = this.realm.scene;
+      const dist = this.rig.mode === 'walk' ? 8 : this.rig.mode === 'orbit' ? this.rig.radius : Math.max(1, this.camera.position.length());
+      this.ao.updateGtaoMaterial({ radius: Math.min(6, Math.max(0.2, dist * (this.rig.mode === 'walk' ? 0.06 : 0.04))) });
+    }
+    this.tuneAcc += rdt;
+    if (this.tuneAcc > 0.5) {
+      this.tuneAcc = 0;
+      tuneScene(this.realm.scene);
+    }
     this.updateGodRays();
-    this.composer.render();
+    this.present();
     this.css.render(this.realm.scene, this.camera);
     this.onFrame?.(rdt);
     // honest FPS: frames actually presented per wall-clock second
@@ -399,6 +449,20 @@ export class Engine {
     u.uStrength.value = facing ? r.look.godRays * Math.max(0, 1 - off * 1.5) : 0;
   }
 
+  /**
+   * Flat screen: HDR beauty, contact AO, god rays, bloom, ACES, then the grade.
+   * Headset: one image per eye. Bloom, AO and god rays are monoscopic, so the
+   * renderer draws the scene directly. Tone mapping and the colour grade run
+   * inside each material, which is the path WebXR already uses for both eyes.
+   */
+  private present() {
+    if (this.renderer.xr.isPresenting) {
+      this.renderer.render(this.realm.scene, this.camera);
+      return;
+    }
+    this.composer.render();
+  }
+
   /** Keep interaction smooth: lower internal resolution if FPS drops, raise it when there is headroom. */
   private adaptResolution() {
     if (!QUALITY.adaptive || this.transitioning) return;
@@ -418,10 +482,8 @@ export class Engine {
   get pixelRatio() { return this.adapt.ratio; }
 
   start() {
-    const loop = () => {
-      this.frame();
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
+    // setAnimationLoop is what a headset session drives. With no session it
+    // falls back to the window refresh, same as requestAnimationFrame.
+    this.renderer.setAnimationLoop(() => this.frame());
   }
 }
