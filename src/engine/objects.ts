@@ -145,7 +145,7 @@ function crystal(color: string): Built {
     c.rotation.set((r() - 0.5) * 0.6, r() * 3, (r() - 0.5) * 0.6);
     root.add(c);
   }
-  return { root, tint: [m], base: 0, animate: (t) => { root.children.forEach((c, i) => (c.rotation.y += 0.002 * (i + 1))); m.emissiveIntensity = 1.4 + Math.sin(t * 2) * 0.4; } };
+  return { root, tint: [m], base: 0, animate: (t) => { root.children.forEach((c, i) => (c.rotation.y += 0.002 * (i + 1))); m.emissiveIntensity = 0.4 + Math.sin(t * 2) * 0.12; } };
 }
 
 export function tree(color: string, s = 1): Built {

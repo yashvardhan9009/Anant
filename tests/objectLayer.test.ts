@@ -45,6 +45,18 @@ describe('object physics under rewritten laws', () => {
     expect(rests).toBe(at);
   });
 
+  it('keeps a spawned crystal on the retuned emission pulse', () => {
+    const layer = new ObjectLayer(() => 0);
+    layer.sync([{ ...tree(0), id: 'c1', kind: 'crystal', name: 'Crystal', color: '#66ccff' }], 'c1', 0);
+    const mat = layer.get('c1')!.built.tint[0];
+    layer.update(0, 0.02, 1, false);
+    expect(mat.emissiveIntensity).toBeGreaterThan(0.25);
+    expect(mat.emissiveIntensity).toBeLessThan(0.55);
+    layer.update(Math.PI / 4, 0.02, 1, false);
+    expect(mat.emissiveIntensity).toBeGreaterThan(0.25);
+    expect(mat.emissiveIntensity).toBeLessThan(0.55);
+  });
+
   it('snaps a released object above the anti-gravity ceiling instead of freezing it', () => {
     const layer = new ObjectLayer(() => 0);
     layer.sync([tree(60)], 't1', 0);
